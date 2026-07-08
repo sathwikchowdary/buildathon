@@ -12,8 +12,8 @@ struct UsageEventLogger {
     }
 
     /// Inserts a UsageEvent and saves. Never throws to callers; log failures internally.
-    func log(_ type: UsageEventType, assetLocalIdentifier: String) {
-        let event = UsageEvent(assetLocalIdentifier: assetLocalIdentifier, eventType: type)
+    func log(_ type: UsageEventType, assetLocalIdentifier: String, destination: String? = nil) {
+        let event = UsageEvent(assetLocalIdentifier: assetLocalIdentifier, eventType: type, destination: destination)
         context.insert(event)
         do {
             try context.save()

@@ -58,8 +58,8 @@ struct PhotoDetailView: View {
         }
         .sheet(isPresented: $showingShareSheet) {
             if let image {
-                ActivityShareSheet(items: [image]) {
-                    library.recordShare(of: assetID)
+                ActivityShareSheet(items: [image]) { activityType in
+                    library.recordShare(of: assetID, destination: Self.friendlyName(for: activityType))
                 }
             }
         }
@@ -219,26 +219,72 @@ struct PhotoDetailView: View {
     @ViewBuilder
     private var infoFooter: some View {
         if let asset = scoredAsset {
-            HStack(spacing: 12) {
-                ScoreBadge(asset: asset)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(formattedBytes(asset.fileSize))
-                        .font(.subheadline.weight(.semibold))
-                    Text(lastUsedText(for: asset))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    ScoreBadge(asset: asset)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(formattedBytes(asset.fileSize))
+                            .font(.subheadline.weight(.semibold))
+                        Text(lastUsedText(for: asset))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let created = asset.creationDate {
+                        Text(created, format: .dateTime.day().month(.abbreviated).year())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Spacer()
-                if let created = asset.creationDate {
-                    Text(created, format: .dateTime.day().month(.abbreviated).year())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+
+                let destinations = library.shareDestinations(for: assetID)
+                if !destinations.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            Text("USED IN")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                            ForEach(destinations, id: \.name) { destination in
+                                Text(destination.count > 1
+                                     ? "\(destination.name) ×\(destination.count)"
+                                     : destination.name)
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(.tint.opacity(0.14), in: Capsule())
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .accessibilityLabel(
+                        "Used in " + destinations.map(\.name).joined(separator: ", ")
+                    )
                 }
             }
             .padding(.horizontal)
             .padding(.vertical, 10)
             .background(.bar)
         }
+    }
+
+    /// Maps a UIActivity type to a human-readable destination. Unknown or
+    /// nil types collapse to a generic label rather than leaking bundle ids.
+    private static func friendlyName(for activityType: UIActivity.ActivityType?) -> String? {
+        guard let raw = activityType?.rawValue else { return nil }
+        let known: [(fragment: String, name: String)] = [
+            ("whatsapp", "WhatsApp"), ("instagram", "Instagram"), ("telegra", "Telegram"),
+            ("com.apple.UIKit.activity.Mail", "Mail"), ("com.apple.UIKit.activity.Message", "Messages"),
+            ("airdrop", "AirDrop"), ("com.apple.UIKit.activity.PostToFacebook", "Facebook"),
+            ("com.apple.UIKit.activity.PostToTwitter", "X"), ("CopyToPasteboard", "Clipboard"),
+            ("SaveToCameraRoll", "Photos"), ("slack", "Slack"), ("snapchat", "Snapchat"),
+        ]
+        let lowered = raw.lowercased()
+        for entry in known where lowered.contains(entry.fragment.lowercased()) {
+            return entry.name
+        }
+        // Fall back to the last meaningful bundle-id component, capitalized.
+        let tail = raw.split(separator: ".").last.map(String.init) ?? raw
+        return tail.prefix(1).uppercased() + tail.dropFirst()
     }
 
     private func lastUsedText(for asset: ScoredAsset) -> String {
@@ -312,17 +358,17 @@ struct PhotoDetailView: View {
 
 // MARK: - Share sheet
 
-/// UIActivityViewController wrapper that reports completed shares so a
-/// "share" usage event can be logged.
+/// UIActivityViewController wrapper that reports completed shares — including the
+/// chosen destination (activityType) — so a "share" usage event can be logged.
 private struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
-    let onCompleted: () -> Void
+    let onCompleted: (UIActivity.ActivityType?) -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, completed, _, _ in
+        controller.completionWithItemsHandler = { activityType, completed, _, _ in
             if completed {
-                onCompleted()
+                onCompleted(activityType)
             }
         }
         return controller

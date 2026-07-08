@@ -219,16 +219,34 @@ final class LibraryModel {
         recordUsage(.view, id: id)
     }
 
-    func recordShare(of id: String) {
-        recordUsage(.share, id: id)
+    /// `destination` is the share target when known (from the in-app share sheet's
+    /// activityType) — e.g. "WhatsApp", "Instagram".
+    func recordShare(of id: String, destination: String? = nil) {
+        recordUsage(.share, id: id, destination: destination)
     }
 
     func recordExport(of id: String) {
         recordUsage(.export, id: id)
     }
 
-    private func recordUsage(_ type: UsageEventType, id: String) {
-        UsageEventLogger(context: modelContainer.mainContext).log(type, assetLocalIdentifier: id)
+    /// Share destinations recorded for an asset, most-used first.
+    func shareDestinations(for id: String) -> [(name: String, count: Int)] {
+        let target = id
+        let descriptor = FetchDescriptor<UsageEvent>(
+            predicate: #Predicate { $0.assetLocalIdentifier == target }
+        )
+        let events = (try? modelContainer.mainContext.fetch(descriptor)) ?? []
+        var counts: [String: Int] = [:]
+        for event in events where event.eventType == .share {
+            if let destination = event.destination {
+                counts[destination, default: 0] += 1
+            }
+        }
+        return counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }
+    }
+
+    private func recordUsage(_ type: UsageEventType, id: String, destination: String? = nil) {
+        UsageEventLogger(context: modelContainer.mainContext).log(type, assetLocalIdentifier: id, destination: destination)
 
         guard let index = scoredIndexByID[id], scoredAssets.indices.contains(index) else { return }
         let old = scoredAssets[index]
