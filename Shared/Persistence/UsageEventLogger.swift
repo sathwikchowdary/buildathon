@@ -24,14 +24,38 @@ struct UsageEventLogger {
         }
     }
 
-    /// Most recent event timestamp per identifier, across ALL events.
-    /// Excludes identifiers with the unmatched prefix.
+    /// Most recent event timestamp per identifier, across ALL events (view, share,
+    /// or export). Excludes identifiers with the unmatched prefix. Used for display
+    /// ("last used 2 weeks ago") — a plain view counts here.
     func lastUsageByAsset() throws -> [String: Date] {
         let prefix = AppConfig.unmatchedEventPrefix
         let descriptor = FetchDescriptor<UsageEvent>(
             predicate: #Predicate { !$0.assetLocalIdentifier.starts(with: prefix) }
         )
         let events = try context.fetch(descriptor)
+        return Self.latestTimestamp(from: events)
+    }
+
+    /// Most recent MEANINGFUL use per identifier — a share or export, excluding
+    /// plain views. This is what drives the cleanup-bucket recency window and the
+    /// "recently used" auto-protection rule: opening a photo to glance at it
+    /// shouldn't be enough to call it "in use", only actually sharing or exporting
+    /// it should.
+    func lastMeaningfulUseByAsset() throws -> [String: Date] {
+        let prefix = AppConfig.unmatchedEventPrefix
+        let shareRaw = UsageEventType.share.rawValue
+        let exportRaw = UsageEventType.export.rawValue
+        let descriptor = FetchDescriptor<UsageEvent>(
+            predicate: #Predicate {
+                !$0.assetLocalIdentifier.starts(with: prefix) &&
+                ($0.eventTypeRaw == shareRaw || $0.eventTypeRaw == exportRaw)
+            }
+        )
+        let events = try context.fetch(descriptor)
+        return Self.latestTimestamp(from: events)
+    }
+
+    private static func latestTimestamp(from events: [UsageEvent]) -> [String: Date] {
         var latest: [String: Date] = [:]
         latest.reserveCapacity(events.count)
         for event in events {

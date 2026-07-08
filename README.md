@@ -52,7 +52,9 @@ iOS does not expose how photos are used in *other* apps, so PhotoPulse observes 
 | **Share** | Sharing from the in-app share button, or through the **PhotoPulse share extension** from *any* app's share sheet |
 | **Export** | "Save a Copy" / "Copy" actions inside the app |
 
-Events are stored on-device in SwiftData as `(assetLocalIdentifier, eventType, timestamp)`. Any asset with a tracked event in the last 3 months is treated as *in use* and protected from cleanup suggestions.
+Events are stored on-device in SwiftData as `(assetLocalIdentifier, eventType, timestamp, destination)`. A view alone never counts as being "in use" — see [How buckets and scoring work](#how-buckets-and-scoring-work) below.
+
+**Where a photo was used.** When you share from the in-app share sheet, `UIActivityViewController`'s completion handler reports which activity the user picked; PhotoPulse maps that to a friendly name (WhatsApp, Instagram, Telegram, Mail, AirDrop, …) and stores it as the event's `destination`. Photo Detail then shows "Used in WhatsApp ×2, Instagram" chips, and the grid/review captions show "Shared → WhatsApp" instead of a generic timestamp once a destination is known. iOS never reveals what happens *inside* another app, so destinations only exist for shares PhotoPulse itself mediates — shares logged by the share extension (from other apps' share sheets) count as usage but have no destination.
 
 ## How the share extension matches assets
 
@@ -67,20 +69,22 @@ One honest platform limitation: an iOS share extension **cannot forward the cont
 
 ## How buckets and scoring work
 
-**Buckets come from usage recency** over a 3-month window (`AppConfig.recentUsageWindowMonths`):
+**Buckets come from usage recency** over a 3-month window (`AppConfig.recentUsageWindowMonths`) — and usage has two tiers. A plain **view** (opening a photo — say, to check a shot right after taking it) only proves you *looked*; a **share or export** proves you actually *used* it. Only meaningful use (share/export) can promote a photo to In Use or trigger auto-protection — a view alone can only move a photo out of Never Used.
 
 | Bucket | Rule |
 |---|---|
-| **Never Used** | No tracked usage at all, and the photo is older than 3 months |
-| **Probably Unused** | Was used at some point, but the last use is more than 3 months ago |
-| **In Use / Protected** | Used within the last 3 months, protected, or newer than 3 months (grace period — too new to judge) |
+| **Never Used** | Never viewed, shared, or exported at all, and the photo is older than 3 months |
+| **Probably Unused** | Viewed at some point but never actually shared or exported, *or* last shared/exported more than 3 months ago |
+| **In Use / Protected** | Shared or exported within the last 3 months, protected, or newer than 3 months (grace period — too new to judge) |
+
+This is what makes a burst of near-duplicate shots useful: if you take ten photos of the same subject and only share one, all ten get a `view` event when you check them, but only the shared one ever reaches In Use — the other nine settle into Probably Unused (or Never Used) where cleanup can find them.
 
 **Protection short-circuits everything** (score = 0, shown with a shield):
 
 - Manually protected (long-press → *Protect Forever*, or a right-swipe in Review mode)
 - Marked **Favorite** (toggleable in Settings)
 - In an album named **"Keep"** or **"Protected"** (toggleable)
-- Any tracked usage event in the **last 3 months** (toggleable)
+- Shared or exported (not just viewed) in the **last 3 months** (toggleable, "Protect Recently Shared")
 
 Each unprotected asset also carries an **UnusedScore (0–100)** — a severity signal shown on its badge and used for ranking:
 

@@ -30,12 +30,16 @@ enum CleanupBucket: String, CaseIterable, Identifiable {
     }
 
     /// Recency-based bucketing over the last `AppConfig.recentUsageWindowMonths`
-    /// months: protected or recently used assets are in use; assets whose last
-    /// use predates the window are probably unused; assets with no tracked use
-    /// at all are the strongest cleanup candidates. Photos newer than the
-    /// window get a grace period — too new to judge.
+    /// months, keyed on MEANINGFUL use (a share or export — NOT a plain view):
+    /// - shared/exported within the window, protected, or too new to judge → inUse
+    /// - shared/exported outside the window, OR merely viewed at some point but
+    ///   never actually shared/exported → probablyUnused
+    /// - never viewed, shared, or exported at all, past the grace window → neverUsed
+    /// Opening a photo to glance at it moves it out of "never used" but does NOT
+    /// promote it to "in use" — only actually using it (sharing/exporting) does.
     static func bucket(
-        lastUsedAt: Date?,
+        lastMeaningfulUseAt: Date?,
+        hasAnyUsage: Bool,
         creationDate: Date?,
         isProtected: Bool,
         now: Date = .now
@@ -45,9 +49,10 @@ enum CleanupBucket: String, CaseIterable, Identifiable {
         // loops, where Calendar math would be needlessly expensive.
         let window = TimeInterval(AppConfig.recentUsageWindowMonths) * 30.44 * 86_400
         let cutoff = now.addingTimeInterval(-window)
-        if let lastUsedAt {
-            return lastUsedAt >= cutoff ? .inUse : .probablyUnused
+        if let lastMeaningfulUseAt {
+            return lastMeaningfulUseAt >= cutoff ? .inUse : .probablyUnused
         }
+        if hasAnyUsage { return .probablyUnused }
         if let creationDate, creationDate >= cutoff { return .inUse }
         return .neverUsed
     }
@@ -60,7 +65,8 @@ struct ScoredAsset: Identifiable, Hashable, Sendable {
     let score: Int            // 0...100 (0 when protected)
     let fileSize: Int64       // bytes, 0 if unknown
     let creationDate: Date?
-    let lastUsedAt: Date?     // nil = "never tracked"
+    let lastUsedAt: Date?             // any view/share/export event; nil = "never tracked"
+    let lastMeaningfulUseAt: Date?    // share/export only; drives bucket + recency protection
     let isProtected: Bool
     let protectionReason: ProtectionReason?  // nil unless isProtected
     let isVideo: Bool
@@ -68,7 +74,12 @@ struct ScoredAsset: Identifiable, Hashable, Sendable {
     let isFavorite: Bool
 
     var bucket: CleanupBucket {
-        CleanupBucket.bucket(lastUsedAt: lastUsedAt, creationDate: creationDate, isProtected: isProtected)
+        CleanupBucket.bucket(
+            lastMeaningfulUseAt: lastMeaningfulUseAt,
+            hasAnyUsage: lastUsedAt != nil,
+            creationDate: creationDate,
+            isProtected: isProtected
+        )
     }
 }
 
@@ -150,7 +161,8 @@ enum ScoringEngine {
         let isManuallyProtected: Bool
         let isInKeepAlbum: Bool
         let isInAnyUserAlbum: Bool
-        let lastUsedAt: Date?
+        let lastUsedAt: Date?             // any view/share/export event (display)
+        let lastMeaningfulUseAt: Date?    // share/export only (bucket + protection)
     }
 
     /// Computes the full `ScoredAsset` for one asset.
@@ -163,6 +175,7 @@ enum ScoringEngine {
                 fileSize: inputs.fileSize,
                 creationDate: inputs.creationDate,
                 lastUsedAt: inputs.lastUsedAt,
+                lastMeaningfulUseAt: inputs.lastMeaningfulUseAt,
                 isProtected: true,
                 protectionReason: reason,
                 isVideo: inputs.isVideo,
@@ -187,6 +200,7 @@ enum ScoringEngine {
             fileSize: inputs.fileSize,
             creationDate: inputs.creationDate,
             lastUsedAt: inputs.lastUsedAt,
+            lastMeaningfulUseAt: inputs.lastMeaningfulUseAt,
             isProtected: false,
             protectionReason: nil,
             isVideo: inputs.isVideo,
@@ -196,6 +210,8 @@ enum ScoringEngine {
     }
 
     /// Returns the applicable protection reason, or nil when the asset is unprotected.
+    /// The "recently used" rule keys on MEANINGFUL use (share/export) — a plain
+    /// view never earns auto-protection on its own.
     static func protectionReason(for inputs: Inputs, settings: Settings, now: Date = .now) -> ProtectionReason? {
         if inputs.isManuallyProtected {
             return .manual
@@ -207,11 +223,11 @@ enum ScoringEngine {
             return .keepAlbum
         }
         if settings.autoProtectRecentlyUsed,
-           let lastUsed = inputs.lastUsedAt,
+           let lastMeaningfulUse = inputs.lastMeaningfulUseAt,
            let cutoff = Calendar.current.date(byAdding: .month,
                                               value: -AppConfig.recentUsageWindowMonths,
                                               to: now),
-           lastUsed >= cutoff {
+           lastMeaningfulUse >= cutoff {
             return .recentUse
         }
         return nil

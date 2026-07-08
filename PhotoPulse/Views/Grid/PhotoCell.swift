@@ -195,7 +195,13 @@ struct PhotoCell: View {
         return Self.durationFormatter.string(from: phAsset.duration)
     }
 
+    /// Prefers "Shared → WhatsApp, Instagram" when a destination is known,
+    /// otherwise falls back to a relative "Used 2 weeks ago" / "Never tracked".
     private var lastUsedText: String {
+        let destinations = library.shareDestinations(for: asset.id)
+        if !destinations.isEmpty {
+            return "Shared → " + destinations.map(\.name).joined(separator: ", ")
+        }
         if let lastUsed = asset.lastUsedAt {
             let relative = Self.relativeFormatter.localizedString(for: lastUsed, relativeTo: .now)
             return "Used \(relative)"

@@ -245,37 +245,42 @@ final class LibraryModel {
         return counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }
     }
 
+    /// Updates the in-memory `ScoredAsset` after logging an event, without a full
+    /// rescan. A plain VIEW only ever refreshes `lastUsedAt` — since `bucket` is
+    /// computed from `lastMeaningfulUseAt`/`lastUsedAt`, that alone is enough to
+    /// move a never-tracked asset into Probably Unused without granting
+    /// protection. A SHARE or EXPORT is a meaningful use: it refreshes
+    /// `lastMeaningfulUseAt` too, which the recency window promotes to In Use,
+    /// and (when the setting is on) grants the "recently used" auto-protection.
     private func recordUsage(_ type: UsageEventType, id: String, destination: String? = nil) {
         UsageEventLogger(context: modelContainer.mainContext).log(type, assetLocalIdentifier: id, destination: destination)
 
         guard let index = scoredIndexByID[id], scoredAssets.indices.contains(index) else { return }
         let old = scoredAssets[index]
         let now = Date.now
+        let isMeaningfulUse = (type == .share || type == .export)
         let autoProtectRecentlyUsed =
             (UserDefaults.standard.object(forKey: SettingsKeys.autoProtectRecentlyUsed) as? Bool) ?? true
 
-        let updated: ScoredAsset
-        if old.isProtected {
-            // Already protected — keep the (higher-precedence) reason, refresh usage.
-            updated = ScoredAsset(
-                id: old.id, score: 0, fileSize: old.fileSize, creationDate: old.creationDate,
-                lastUsedAt: now, isProtected: true, protectionReason: old.protectionReason,
-                isVideo: old.isVideo, isScreenshot: old.isScreenshot, isFavorite: old.isFavorite
-            )
-        } else if autoProtectRecentlyUsed {
-            updated = ScoredAsset(
-                id: old.id, score: 0, fileSize: old.fileSize, creationDate: old.creationDate,
-                lastUsedAt: now, isProtected: true, protectionReason: .recentUse,
-                isVideo: old.isVideo, isScreenshot: old.isScreenshot, isFavorite: old.isFavorite
-            )
-        } else {
-            updated = ScoredAsset(
-                id: old.id, score: old.score, fileSize: old.fileSize, creationDate: old.creationDate,
-                lastUsedAt: now, isProtected: false, protectionReason: nil,
-                isVideo: old.isVideo, isScreenshot: old.isScreenshot, isFavorite: old.isFavorite
-            )
-        }
-        scoredAssets[index] = updated
+        let newMeaningfulUseAt = isMeaningfulUse ? now : old.lastMeaningfulUseAt
+        let isProtected = old.isProtected || (isMeaningfulUse && autoProtectRecentlyUsed)
+        let protectionReason: ProtectionReason? = old.isProtected
+            ? old.protectionReason
+            : (isProtected ? .recentUse : nil)
+
+        scoredAssets[index] = ScoredAsset(
+            id: old.id,
+            score: isProtected ? 0 : old.score,
+            fileSize: old.fileSize,
+            creationDate: old.creationDate,
+            lastUsedAt: now,
+            lastMeaningfulUseAt: newMeaningfulUseAt,
+            isProtected: isProtected,
+            protectionReason: protectionReason,
+            isVideo: old.isVideo,
+            isScreenshot: old.isScreenshot,
+            isFavorite: old.isFavorite
+        )
         recomputeReclaimableBytes()
     }
 
@@ -305,7 +310,8 @@ final class LibraryModel {
             let old = scoredAssets[index]
             scoredAssets[index] = ScoredAsset(
                 id: old.id, score: 0, fileSize: old.fileSize, creationDate: old.creationDate,
-                lastUsedAt: old.lastUsedAt, isProtected: true, protectionReason: .manual,
+                lastUsedAt: old.lastUsedAt, lastMeaningfulUseAt: old.lastMeaningfulUseAt,
+                isProtected: true, protectionReason: .manual,
                 isVideo: old.isVideo, isScreenshot: old.isScreenshot, isFavorite: old.isFavorite
             )
         }
@@ -351,7 +357,8 @@ final class LibraryModel {
                 isManuallyProtected: false,
                 isInKeepAlbum: membership.inKeepAlbum,
                 isInAnyUserAlbum: membership.inAnyUserAlbum,
-                lastUsedAt: old.lastUsedAt
+                lastUsedAt: old.lastUsedAt,
+                lastMeaningfulUseAt: old.lastMeaningfulUseAt
             )
             scoredAssets[index] = ScoringEngine.evaluate(id: id, inputs: inputs, settings: settings, now: now)
         }
@@ -476,11 +483,14 @@ final class LibraryModel {
         let membership = service.albumMembership()
         let usageLogger = UsageEventLogger(context: context)
         let lastUsage: [String: Date]
+        let lastMeaningfulUsage: [String: Date]
         do {
             lastUsage = try usageLogger.lastUsageByAsset()
+            lastMeaningfulUsage = try usageLogger.lastMeaningfulUseByAsset()
         } catch {
             logger.error("Failed to load usage history: \(error.localizedDescription)")
             lastUsage = [:]
+            lastMeaningfulUsage = [:]
         }
 
         let protectionRecords = (try? context.fetch(FetchDescriptor<ProtectedAssetRecord>())) ?? []
@@ -548,7 +558,8 @@ final class LibraryModel {
                         isManuallyProtected: manualIDs.contains(id),
                         isInKeepAlbum: membership.inKeepAlbum.contains(id),
                         isInAnyUserAlbum: membership.inAnyUserAlbum.contains(id),
-                        lastUsedAt: lastUsage[id]
+                        lastUsedAt: lastUsage[id],
+                        lastMeaningfulUseAt: lastMeaningfulUsage[id]
                     )
                     let scoredAsset = ScoringEngine.evaluate(id: id, inputs: inputs, settings: settings, now: now)
 

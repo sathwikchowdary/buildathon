@@ -85,7 +85,7 @@ struct SettingsView: View {
         Section {
             Toggle("Protect Favorites", isOn: $autoProtectFavorites)
             Toggle("Protect \u{201C}Keep\u{201D} Albums", isOn: $autoProtectKeepAlbums)
-            Toggle("Protect Recently Used", isOn: $autoProtectRecentlyUsed)
+            Toggle("Protect Recently Shared", isOn: $autoProtectRecentlyUsed)
             Button("Reset Manual Protections", role: .destructive) {
                 showResetProtectionsDialog = true
             }
@@ -94,9 +94,9 @@ struct SettingsView: View {
             Text("Protection Rules")
         } footer: {
             Text("Protected photos score 0 and are never suggested for deletion. "
-                + "\u{201C}Recently used\u{201D} means viewed, shared, or exported in the "
-                + "last \(AppConfig.recentUsageWindowMonths) months. Changing a rule "
-                + "rescans your library.")
+                + "\u{201C}Recently shared\u{201D} means actually shared or exported \u{2014} "
+                + "not just viewed \u{2014} in the last \(AppConfig.recentUsageWindowMonths) "
+                + "months. Changing a rule rescans your library.")
         }
     }
 
@@ -183,9 +183,16 @@ struct SettingsView: View {
                     scoringRow(
                         symbol: "checkmark.shield",
                         text: "Protected photos \u{2014} favorites, \u{201C}Keep\u{201D} "
-                            + "album members, anything used in the last "
+                            + "album members, anything shared or exported in the last "
                             + "\(AppConfig.recentUsageWindowMonths) months, or photos you "
                             + "protect manually \u{2014} always score 0 and are never suggested."
+                    )
+                    scoringRow(
+                        symbol: "eye",
+                        text: "Opening a photo logs a view, but a view alone is never enough "
+                            + "to call it \u{201C}in use.\u{201D} Only sharing or exporting it counts "
+                            + "as real use \u{2014} that distinction is what separates a burst of "
+                            + "near-duplicate shots you merely glanced at from the one you kept."
                     )
                     scoringRow(
                         symbol: "plus.circle",
@@ -200,12 +207,12 @@ struct SettingsView: View {
                     )
                     scoringRow(
                         symbol: "moon.zzz",
-                        text: "Suggestions come from recency: photos never used and older "
-                            + "than \(AppConfig.recentUsageWindowMonths) months are Never Used, "
-                            + "photos whose last use is older than "
-                            + "\(AppConfig.recentUsageWindowMonths) months are Probably Unused, "
-                            + "and anything used recently \u{2014} or too new to judge \u{2014} "
-                            + "counts as In Use."
+                        text: "Suggestions come from recency: photos never viewed, shared, or "
+                            + "exported, and older than \(AppConfig.recentUsageWindowMonths) "
+                            + "months, are Never Used. Photos only ever glanced at \u{2014} or "
+                            + "shared/exported more than \(AppConfig.recentUsageWindowMonths) "
+                            + "months ago \u{2014} are Probably Unused. Anything shared or "
+                            + "exported recently, protected, or too new to judge counts as In Use."
                     )
                     scoringRow(
                         symbol: "arrow.down.circle",

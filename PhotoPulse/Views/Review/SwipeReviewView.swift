@@ -372,7 +372,13 @@ struct SwipeReviewView: View {
         }
     }
 
+    /// Prefers "Shared → WhatsApp, Instagram" when a destination is known,
+    /// otherwise falls back to a relative "Used 2 weeks ago" / "Never tracked".
     private func lastUsedText(for asset: ScoredAsset) -> String {
+        let destinations = library.shareDestinations(for: asset.id)
+        if !destinations.isEmpty {
+            return "Shared → " + destinations.map(\.name).joined(separator: ", ")
+        }
         if let lastUsed = asset.lastUsedAt {
             return "Used \(lastUsed.formatted(.relative(presentation: .named)))"
         }
