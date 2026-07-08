@@ -7,15 +7,15 @@ import Foundation
 // MARK: - Cleanup buckets
 
 enum CleanupBucket: String, CaseIterable, Identifiable {
-    case safeToDelete     // score >= 70
-    case probablyUnused   // 40...69
-    case inUse            // < 40 (includes protected)
+    case neverUsed        // never tracked as used, and past the grace window
+    case probablyUnused   // last tracked use is older than the recency window
+    case inUse            // used recently, protected, or too new to judge
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .safeToDelete: "Safe to Delete"
+        case .neverUsed: "Never Used"
         case .probablyUnused: "Probably Unused"
         case .inUse: "In Use / Protected"
         }
@@ -23,16 +23,33 @@ enum CleanupBucket: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .safeToDelete: "trash"
+        case .neverUsed: "moon.zzz"
         case .probablyUnused: "questionmark.circle"
         case .inUse: "checkmark.shield"
         }
     }
 
-    static func bucket(forScore score: Int) -> CleanupBucket {
-        if score >= 70 { return .safeToDelete }
-        if score >= 40 { return .probablyUnused }
-        return .inUse
+    /// Recency-based bucketing over the last `AppConfig.recentUsageWindowMonths`
+    /// months: protected or recently used assets are in use; assets whose last
+    /// use predates the window are probably unused; assets with no tracked use
+    /// at all are the strongest cleanup candidates. Photos newer than the
+    /// window get a grace period — too new to judge.
+    static func bucket(
+        lastUsedAt: Date?,
+        creationDate: Date?,
+        isProtected: Bool,
+        now: Date = .now
+    ) -> CleanupBucket {
+        if isProtected { return .inUse }
+        // Arithmetic month approximation: this runs per asset inside hot filter
+        // loops, where Calendar math would be needlessly expensive.
+        let window = TimeInterval(AppConfig.recentUsageWindowMonths) * 30.44 * 86_400
+        let cutoff = now.addingTimeInterval(-window)
+        if let lastUsedAt {
+            return lastUsedAt >= cutoff ? .inUse : .probablyUnused
+        }
+        if let creationDate, creationDate >= cutoff { return .inUse }
+        return .neverUsed
     }
 }
 
@@ -50,7 +67,9 @@ struct ScoredAsset: Identifiable, Hashable, Sendable {
     let isScreenshot: Bool
     let isFavorite: Bool
 
-    var bucket: CleanupBucket { CleanupBucket.bucket(forScore: score) }
+    var bucket: CleanupBucket {
+        CleanupBucket.bucket(lastUsedAt: lastUsedAt, creationDate: creationDate, isProtected: isProtected)
+    }
 }
 
 // MARK: - Grid filtering
@@ -94,7 +113,7 @@ struct MonthlyReportData: Sendable {
 
     let currentMonthUsed: Int
     let currentMonthUntouched: Int
-    let unusedBytes: Int64            // total bytes in safeToDelete + probablyUnused
+    let unusedBytes: Int64            // total bytes in neverUsed + probablyUnused
     let monthlyStats: [MonthStat]     // oldest→newest, last 6 months incl. current
 }
 

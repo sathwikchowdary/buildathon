@@ -113,7 +113,7 @@ struct DashboardView: View {
 
     private func color(for bucket: CleanupBucket) -> Color {
         switch bucket {
-        case .safeToDelete: .red
+        case .neverUsed: .red
         case .probablyUnused: .orange
         case .inUse: .green
         }

@@ -31,7 +31,7 @@ struct ScoreBadge: View {
     /// Saturated bucket colors keep white glyphs readable in light and dark mode.
     private var bucketColor: Color {
         switch asset.bucket {
-        case .safeToDelete: .red
+        case .neverUsed: .red
         case .probablyUnused: .orange
         case .inUse: .green
         }

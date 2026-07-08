@@ -9,8 +9,10 @@ enum AppConfig {
     static let appGroupID = "group.com.photopulse.app"
     /// Album names (case-insensitive) whose members are auto-protected.
     static let protectedAlbumNames: Set<String> = ["keep", "protected"]
-    /// A tracked usage event within this many months ⇒ asset is protected (score 0).
-    static let recentUsageWindowMonths = 6
+    /// The recency window: a tracked usage event within this many months means the
+    /// asset counts as "in use" (and is protected when auto-protection is on).
+    /// Photos newer than this window are never suggested — too new to judge.
+    static let recentUsageWindowMonths = 3
     /// Identifier prefix used by the share extension when it cannot match a shared
     /// image to a PHAsset. Format: "unmatched-dhash:<16 lowercase hex chars>".
     static let unmatchedEventPrefix = "unmatched-dhash:"

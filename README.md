@@ -52,7 +52,7 @@ iOS does not expose how photos are used in *other* apps, so PhotoPulse observes 
 | **Share** | Sharing from the in-app share button, or through the **PhotoPulse share extension** from *any* app's share sheet |
 | **Export** | "Save a Copy" / "Copy" actions inside the app |
 
-Events are stored on-device in SwiftData as `(assetLocalIdentifier, eventType, timestamp)`. Any asset with a tracked event in the last 6 months is treated as *in use* and protected from cleanup suggestions.
+Events are stored on-device in SwiftData as `(assetLocalIdentifier, eventType, timestamp)`. Any asset with a tracked event in the last 3 months is treated as *in use* and protected from cleanup suggestions.
 
 ## How the share extension matches assets
 
@@ -65,18 +65,24 @@ When you share photos through the PhotoPulse entry in the system share sheet, th
 
 One honest platform limitation: an iOS share extension **cannot forward the content to another app's share sheet**. PhotoPulse records the share and offers a "Copy Image" convenience button; to send the photo somewhere, users pick the destination app directly in the share sheet (and PhotoPulse still learns usage whenever its extension is used).
 
-## How scoring works
+## How buckets and scoring work
 
-Every asset gets an **UnusedScore (0–100)** — higher means safer to delete.
+**Buckets come from usage recency** over a 3-month window (`AppConfig.recentUsageWindowMonths`):
 
-**Protection short-circuits everything** (score = 0, shown as protected):
+| Bucket | Rule |
+|---|---|
+| **Never Used** | No tracked usage at all, and the photo is older than 3 months |
+| **Probably Unused** | Was used at some point, but the last use is more than 3 months ago |
+| **In Use / Protected** | Used within the last 3 months, protected, or newer than 3 months (grace period — too new to judge) |
+
+**Protection short-circuits everything** (score = 0, shown with a shield):
 
 - Manually protected (long-press → *Protect Forever*, or a right-swipe in Review mode)
 - Marked **Favorite** (toggleable in Settings)
 - In an album named **"Keep"** or **"Protected"** (toggleable)
-- Any tracked usage event in the **last 6 months** (toggleable)
+- Any tracked usage event in the **last 3 months** (toggleable)
 
-Otherwise, points add up:
+Each unprotected asset also carries an **UnusedScore (0–100)** — a severity signal shown on its badge and used for ranking:
 
 | Signal | Points |
 |---|---|
@@ -86,9 +92,7 @@ Otherwise, points add up:
 | Age ≥ 12 months / ≥ 24 / ≥ 36 | +10 / +12 / +15 |
 | Is a screenshot | +15 |
 
-Buckets: **Safe to Delete** (≥ 70) · **Probably Unused** (40–69) · **In Use / Protected** (< 40).
-
-**File size never changes the score** — it changes *ordering*: within every list, the biggest files come first, so the top of "Safe to Delete" is always the fastest way to reclaim space.
+**File size never changes the score** — it changes *ordering*: within every list, the biggest files come first, so the top of "Never Used" is always the fastest way to reclaim space.
 
 Expensive per-asset metadata (file size, edited-state via `PHAssetResource`) is cached in `AssetScoreRecord` and only recomputed when an asset's `modificationDate` changes, so rescans of 50,000+ libraries stay fast. Scanning runs off the main actor in batches of 500 with progress reporting, and a `PHPhotoLibraryChangeObserver` triggers incremental rescans when the library changes.
 

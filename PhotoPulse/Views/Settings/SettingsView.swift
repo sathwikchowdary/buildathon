@@ -199,9 +199,13 @@ struct SettingsView: View {
                             + "+15 after three. Scores are capped at 100."
                     )
                     scoringRow(
-                        symbol: "trash",
-                        text: "70 and above is Safe to Delete, 40\u{2013}69 is Probably "
-                            + "Unused, and below 40 counts as In Use."
+                        symbol: "moon.zzz",
+                        text: "Suggestions come from recency: photos never used and older "
+                            + "than \(AppConfig.recentUsageWindowMonths) months are Never Used, "
+                            + "photos whose last use is older than "
+                            + "\(AppConfig.recentUsageWindowMonths) months are Probably Unused, "
+                            + "and anything used recently \u{2014} or too new to judge \u{2014} "
+                            + "counts as In Use."
                     )
                     scoringRow(
                         symbol: "arrow.down.circle",
