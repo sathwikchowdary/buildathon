@@ -1,5 +1,5 @@
-// Three-page onboarding flow: the storage problem, how usage tracking works
-// (with the on-device privacy promise), and the photo-access permission step.
+// Three-page visual-first onboarding: animated gradient photo mosaics carry the
+// story, copy is one line per page, ending in the photo-access permission step.
 
 import SwiftUI
 
@@ -15,12 +15,32 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             TabView(selection: $selection) {
-                storageProblemPage
-                    .tag(0)
-                trackingPage
-                    .tag(1)
-                accessPage
-                    .tag(2)
+                OnboardingPage(
+                    title: "Most Photos Are Never Opened Again",
+                    captionIcon: "externaldrive.fill",
+                    caption: "They still take up gigabytes."
+                ) {
+                    MosaicVisual()
+                }
+                .tag(0)
+
+                OnboardingPage(
+                    title: "PhotoPulse Learns What You Use",
+                    captionIcon: "lock.fill",
+                    caption: "Your photos never leave your phone — everything runs on-device."
+                ) {
+                    TrackingVisual()
+                }
+                .tag(1)
+
+                OnboardingPage(
+                    title: "Grant Photo Access",
+                    captionIcon: "clock.arrow.circlepath",
+                    caption: "Deletions need your OK — recoverable for 30 days."
+                ) {
+                    AccessVisual()
+                }
+                .tag(2)
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
@@ -31,86 +51,6 @@ struct OnboardingView: View {
                 .padding(.top, 8)
         }
         .background(Color(.systemBackground))
-    }
-
-    // MARK: - Pages
-
-    private var storageProblemPage: some View {
-        OnboardingPage(
-            systemImage: "photo.stack",
-            iconTint: .orange,
-            title: "Your Library Is Full of Photos You Never Look At",
-            subtitle: "Duplicates, old screenshots, and forgotten shots quietly eat "
-                + "gigabytes of storage. Most of us actually revisit only a tiny "
-                + "fraction of what we capture."
-        ) {
-            HStack(spacing: 20) {
-                OnboardingStatBubble(value: "1,000s", caption: "photos kept")
-                OnboardingStatBubble(value: "~5%", caption: "ever reopened")
-                OnboardingStatBubble(value: "GBs", caption: "reclaimable")
-            }
-            .padding(.top, 4)
-        }
-    }
-
-    private var trackingPage: some View {
-        OnboardingPage(
-            systemImage: "chart.line.uptrend.xyaxis",
-            iconTint: .blue,
-            title: "PhotoPulse Learns What You Actually Use",
-            subtitle: "Every view, share, and export you make inside PhotoPulse is "
-                + "remembered. Photos you keep coming back to are protected; the "
-                + "rest surface as cleanup suggestions."
-        ) {
-            VStack(alignment: .leading, spacing: 14) {
-                OnboardingFeatureRow(
-                    systemImage: "eye",
-                    text: "Opening a photo counts as using it"
-                )
-                OnboardingFeatureRow(
-                    systemImage: "square.and.arrow.up",
-                    text: "Shares and exports are tracked too"
-                )
-                OnboardingFeatureRow(
-                    systemImage: "checkmark.shield",
-                    text: "Favorites and \u{201C}Keep\u{201D} albums are always safe"
-                )
-            }
-
-            privacyPromise
-                .padding(.top, 8)
-        }
-    }
-
-    private var accessPage: some View {
-        OnboardingPage(
-            systemImage: "photo.badge.checkmark",
-            iconTint: .green,
-            title: "Grant Photo Access",
-            subtitle: "PhotoPulse needs to read your library to score unused photos. "
-                + "Nothing is ever deleted without your explicit confirmation, and "
-                + "deleted photos stay in Recently Deleted for 30 days."
-        ) {
-            privacyPromise
-                .padding(.top, 4)
-        }
-    }
-
-    private var privacyPromise: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "lock.shield.fill")
-                .font(.title2)
-                .foregroundStyle(.green)
-                .accessibilityHidden(true)
-            Text("Your photos never leave your phone. Everything is computed on-device.")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.leading)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Bottom controls
@@ -186,106 +126,263 @@ struct OnboardingView: View {
     }
 }
 
-// MARK: - Page building blocks
+// MARK: - Page scaffold
 
-/// One onboarding page: hero SF Symbol, title, subtitle, and optional extras.
-private struct OnboardingPage<Extra: View>: View {
-    let systemImage: String
-    let iconTint: Color
+/// One onboarding page: a dominant visual, a short title, and at most one caption line.
+private struct OnboardingPage<Visual: View>: View {
     let title: String
-    let subtitle: String
-    private let extra: Extra
+    let captionIcon: String?
+    let caption: String?
+    private let visual: Visual
 
     init(
-        systemImage: String,
-        iconTint: Color,
         title: String,
-        subtitle: String,
-        @ViewBuilder extra: () -> Extra
+        captionIcon: String? = nil,
+        caption: String? = nil,
+        @ViewBuilder visual: () -> Visual
     ) {
-        self.systemImage = systemImage
-        self.iconTint = iconTint
         self.title = title
-        self.subtitle = subtitle
-        self.extra = extra()
+        self.captionIcon = captionIcon
+        self.caption = caption
+        self.visual = visual()
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Spacer(minLength: 32)
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
 
-                Image(systemName: systemImage)
-                    .font(.system(size: 76, weight: .medium))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(iconTint)
-                    .padding(28)
-                    .background(
-                        Circle()
-                            .fill(iconTint.opacity(0.12))
-                    )
-                    .accessibilityHidden(true)
+            visual
+                .padding(.horizontal, 34)
 
-                Text(title)
-                    .font(.title.bold())
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.primary)
+            Spacer(minLength: 24)
 
-                Text(subtitle)
-                    .font(.body)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-
-                extra
-
-                Spacer(minLength: 48)
-            }
-            .padding(.horizontal, 28)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-}
-
-/// Small labeled statistic bubble used on the storage-problem page.
-private struct OnboardingStatBubble: View {
-    let value: String
-    let caption: String
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.headline)
+            Text(title)
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.primary)
-            Text(caption)
-                .font(.caption)
+                .padding(.horizontal, 32)
+
+            if let caption {
+                HStack(spacing: 6) {
+                    if let captionIcon {
+                        Image(systemName: captionIcon)
+                            .accessibilityHidden(true)
+                    }
+                    Text(caption)
+                        .multilineTextAlignment(.center)
+                }
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
+                .padding(.top, 10)
+                .padding(.horizontal, 40)
+            }
+
+            Spacer(minLength: 28)
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// Icon + text row used on the tracking-explanation page.
-private struct OnboardingFeatureRow: View {
-    let systemImage: String
-    let text: String
+// MARK: - Shared visual building blocks
+
+/// Placeholder photo: a gradient tile standing in for a library picture.
+private struct PhotoTile: View {
+    let gradient: [Color]
+    var dimmed = false
+    var corner: CGFloat = 12
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.blue)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.leading)
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .aspectRatio(1, contentMode: .fit)
+            .saturation(dimmed ? 0.15 : 1)
+            .opacity(dimmed ? 0.3 : 1)
+    }
+}
+
+private enum TilePalette {
+    private static let gradients: [[Color]] = [
+        [.orange, .pink], [.cyan, .blue], [.mint, .green], [.yellow, .orange],
+        [.purple, .indigo], [.teal, .cyan], [.pink, .red], [.blue, .purple],
+        [.green, .teal], [.red, .orange], [.indigo, .blue], [.orange, .yellow],
+        [.pink, .purple], [.cyan, .teal], [.blue, .indigo], [.green, .mint],
+    ]
+
+    static func gradient(at index: Int) -> [Color] {
+        gradients[index % gradients.count]
+    }
+}
+
+/// Tiny circular event badge (view / share / save / protect).
+private struct EventDot: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(color.gradient, in: Circle())
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+    }
+}
+
+// MARK: - Page 1 visual: the mosaic
+
+/// A 4×4 photo mosaic where only three tiles are “alive” — the few photos the
+/// user actually revisits. The rest sit dimmed, quietly taking up space.
+private struct MosaicVisual: View {
+    @State private var shown = false
+
+    private static let aliveBadges: [Int: (symbol: String, color: Color)] = [
+        1: ("heart.fill", .pink),
+        6: ("eye.fill", .blue),
+        12: ("square.and.arrow.up.fill", .green),
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 4), spacing: 9) {
+            ForEach(0..<16, id: \.self) { index in
+                let badge = Self.aliveBadges[index]
+                PhotoTile(gradient: TilePalette.gradient(at: index), dimmed: badge == nil)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let badge {
+                            EventDot(symbol: badge.symbol, color: badge.color)
+                                .padding(4)
+                        }
+                    }
+                    .shadow(
+                        color: badge == nil ? .clear : TilePalette.gradient(at: index)[0].opacity(0.5),
+                        radius: 9
+                    )
+                    .scaleEffect(shown ? 1 : 0.6)
+                    .opacity(shown ? 1 : 0)
+                    .animation(.spring(duration: 0.45).delay(Double(index) * 0.04), value: shown)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .onAppear { shown = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("A grid of sixteen photos where only three are highlighted as used")
+    }
+}
+
+// MARK: - Page 2 visual: tracked events orbiting a photo
+
+/// One photo with view / share / save chips popping in around it, ending in a
+/// “Protected” chip — usage makes photos safe.
+private struct TrackingVisual: View {
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            PhotoTile(gradient: [.orange, .pink], corner: 22)
+                .frame(width: 160, height: 160)
+                .shadow(color: .orange.opacity(0.38), radius: 16, y: 8)
+                .scaleEffect(shown ? 1 : 0.8)
+                .opacity(shown ? 1 : 0)
+                .animation(.spring(duration: 0.5), value: shown)
+
+            floatingChip("eye.fill", .blue, "Viewed",
+                         offset: CGSize(width: -92, height: -66), delay: 0.25)
+            floatingChip("square.and.arrow.up.fill", .indigo, "Shared",
+                         offset: CGSize(width: 96, height: -28), delay: 0.45)
+            floatingChip("square.and.arrow.down.fill", .teal, "Saved",
+                         offset: CGSize(width: -84, height: 52), delay: 0.65)
+            floatingChip("checkmark.shield.fill", .green, "Protected",
+                         offset: CGSize(width: 60, height: 84), delay: 0.9)
+        }
+        .frame(height: 260)
+        .onAppear { shown = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Views, shares, and saves are tracked, so photos you use stay protected")
+    }
+
+    private func floatingChip(
+        _ symbol: String, _ color: Color, _ label: String,
+        offset: CGSize, delay: Double
+    ) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(color.gradient, in: Circle())
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+        .offset(offset)
+        .scaleEffect(shown ? 1 : 0.5)
+        .opacity(shown ? 1 : 0)
+        .animation(.spring(duration: 0.5).delay(delay), value: shown)
+    }
+}
+
+// MARK: - Page 3 visual: clean pile vs. keep pile
+
+/// Two fanned photo stacks: a faded pile headed for cleanup and a vivid pile
+/// kept safe under a shield.
+private struct AccessVisual: View {
+    @State private var shown = false
+
+    var body: some View {
+        HStack(spacing: 34) {
+            pile(
+                gradients: [[.gray, Color(.systemGray3)], [Color(.systemGray2), .gray], [.gray, Color(.systemGray4)]],
+                faded: true, symbol: "trash.fill", color: .red, label: "Clean",
+                rotation: -4, delay: 0.15
+            )
+            pile(
+                gradients: [TilePalette.gradient(at: 2), TilePalette.gradient(at: 7), TilePalette.gradient(at: 0)],
+                faded: false, symbol: "checkmark.shield.fill", color: .green, label: "Keep",
+                rotation: 4, delay: 0.35
+            )
+        }
+        .onAppear { shown = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Unused photos go to cleanup, photos you use are kept safe")
+    }
+
+    private func pile(
+        gradients: [[Color]], faded: Bool, symbol: String, color: Color,
+        label: String, rotation: Double, delay: Double
+    ) -> some View {
+        VStack(spacing: 20) {
+            ZStack {
+                PhotoTile(gradient: gradients[0])
+                    .frame(width: 92)
+                    .rotationEffect(.degrees(-9))
+                    .offset(x: -11, y: 6)
+                PhotoTile(gradient: gradients[1])
+                    .frame(width: 92)
+                    .rotationEffect(.degrees(8))
+                    .offset(x: 11, y: 2)
+                PhotoTile(gradient: gradients[2])
+                    .frame(width: 102)
+                    .rotationEffect(.degrees(rotation))
+                    .shadow(color: .black.opacity(faded ? 0.1 : 0.2), radius: 8, y: 4)
+                    .overlay(alignment: .bottom) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(color.gradient, in: Circle())
+                            .shadow(color: color.opacity(0.5), radius: 7, y: 3)
+                            .offset(y: 17)
+                    }
+            }
+            .opacity(faded ? 0.55 : 1)
+
+            Text(label)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(faded ? Color.secondary : Color.primary)
+        }
+        .scaleEffect(shown ? 1 : 0.7)
+        .opacity(shown ? 1 : 0)
+        .animation(.spring(duration: 0.55).delay(delay), value: shown)
     }
 }
