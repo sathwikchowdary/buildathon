@@ -246,19 +246,20 @@ final class LibraryModel {
     }
 
     /// Updates the in-memory `ScoredAsset` after logging an event, without a full
-    /// rescan. A plain VIEW only ever refreshes `lastUsedAt` — since `bucket` is
+    /// rescan. A VIEW or EXPORT only refreshes `lastUsedAt` — since `bucket` is
     /// computed from `lastMeaningfulUseAt`/`lastUsedAt`, that alone is enough to
     /// move a never-tracked asset into Probably Unused without granting
-    /// protection. A SHARE or EXPORT is a meaningful use: it refreshes
-    /// `lastMeaningfulUseAt` too, which the recency window promotes to In Use,
-    /// and (when the setting is on) grants the "recently used" auto-protection.
+    /// protection. Only a SHARE — the photo actually going to another app like
+    /// WhatsApp or Instagram — refreshes `lastMeaningfulUseAt`, which the recency
+    /// window promotes to In Use and (when the setting is on) grants the
+    /// "recently shared" auto-protection.
     private func recordUsage(_ type: UsageEventType, id: String, destination: String? = nil) {
         UsageEventLogger(context: modelContainer.mainContext).log(type, assetLocalIdentifier: id, destination: destination)
 
         guard let index = scoredIndexByID[id], scoredAssets.indices.contains(index) else { return }
         let old = scoredAssets[index]
         let now = Date.now
-        let isMeaningfulUse = (type == .share || type == .export)
+        let isMeaningfulUse = (type == .share)
         let autoProtectRecentlyUsed =
             (UserDefaults.standard.object(forKey: SettingsKeys.autoProtectRecentlyUsed) as? Bool) ?? true
 

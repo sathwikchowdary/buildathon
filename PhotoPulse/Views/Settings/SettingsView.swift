@@ -94,9 +94,10 @@ struct SettingsView: View {
             Text("Protection Rules")
         } footer: {
             Text("Protected photos score 0 and are never suggested for deletion. "
-                + "\u{201C}Recently shared\u{201D} means actually shared or exported \u{2014} "
-                + "not just viewed \u{2014} in the last \(AppConfig.recentUsageWindowMonths) "
-                + "months. Changing a rule rescans your library.")
+                + "\u{201C}Recently shared\u{201D} means the photo actually went to another "
+                + "app \u{2014} WhatsApp, Instagram, Mail \u{2026} \u{2014} in the last "
+                + "\(AppConfig.recentUsageWindowMonths) months. Viewing or saving a copy "
+                + "is not enough. Changing a rule rescans your library.")
         }
     }
 
@@ -183,16 +184,18 @@ struct SettingsView: View {
                     scoringRow(
                         symbol: "checkmark.shield",
                         text: "Protected photos \u{2014} favorites, \u{201C}Keep\u{201D} "
-                            + "album members, anything shared or exported in the last "
+                            + "album members, anything shared to another app in the last "
                             + "\(AppConfig.recentUsageWindowMonths) months, or photos you "
                             + "protect manually \u{2014} always score 0 and are never suggested."
                     )
                     scoringRow(
                         symbol: "eye",
-                        text: "Opening a photo logs a view, but a view alone is never enough "
-                            + "to call it \u{201C}in use.\u{201D} Only sharing or exporting it counts "
-                            + "as real use \u{2014} that distinction is what separates a burst of "
-                            + "near-duplicate shots you merely glanced at from the one you kept."
+                        text: "Opening a photo logs a view, and saving a copy logs an export, "
+                            + "but neither is enough to call it \u{201C}in use.\u{201D} Only sending "
+                            + "it to another app \u{2014} WhatsApp, Instagram, Mail \u{2026} \u{2014} "
+                            + "counts as real use, which is why In Use photos show where they "
+                            + "were shared. That distinction separates a burst of near-duplicate "
+                            + "shots you merely glanced at from the one you actually kept."
                     )
                     scoringRow(
                         symbol: "plus.circle",
@@ -209,10 +212,11 @@ struct SettingsView: View {
                         symbol: "moon.zzz",
                         text: "Suggestions come from recency: photos never viewed, shared, or "
                             + "exported, and older than \(AppConfig.recentUsageWindowMonths) "
-                            + "months, are Never Used. Photos only ever glanced at \u{2014} or "
-                            + "shared/exported more than \(AppConfig.recentUsageWindowMonths) "
-                            + "months ago \u{2014} are Probably Unused. Anything shared or "
-                            + "exported recently, protected, or too new to judge counts as In Use."
+                            + "months, are Never Used. Photos only ever glanced at or saved "
+                            + "\u{2014} or last shared to an app more than "
+                            + "\(AppConfig.recentUsageWindowMonths) months ago \u{2014} are "
+                            + "Probably Unused. Anything shared to an app recently, protected, "
+                            + "or too new to judge counts as In Use."
                     )
                     scoringRow(
                         symbol: "arrow.down.circle",

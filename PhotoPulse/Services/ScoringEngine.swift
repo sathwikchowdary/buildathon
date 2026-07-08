@@ -30,13 +30,16 @@ enum CleanupBucket: String, CaseIterable, Identifiable {
     }
 
     /// Recency-based bucketing over the last `AppConfig.recentUsageWindowMonths`
-    /// months, keyed on MEANINGFUL use (a share or export — NOT a plain view):
-    /// - shared/exported within the window, protected, or too new to judge → inUse
-    /// - shared/exported outside the window, OR merely viewed at some point but
-    ///   never actually shared/exported → probablyUnused
+    /// months, keyed on APP SHARES (the photo actually going to another app like
+    /// WhatsApp or Instagram — NOT a plain view or a saved copy):
+    /// - shared to an app within the window, protected, or too new → inUse
+    /// - shared outside the window, OR viewed/exported at some point but never
+    ///   actually shared to an app → probablyUnused
     /// - never viewed, shared, or exported at all, past the grace window → neverUsed
-    /// Opening a photo to glance at it moves it out of "never used" but does NOT
-    /// promote it to "in use" — only actually using it (sharing/exporting) does.
+    /// Glancing at a photo or saving a copy moves it out of "never used" but does
+    /// NOT promote it to "in use" — only sending it to an app does, which is why
+    /// every usage-promoted In Use photo has a share trail (and, for in-app
+    /// shares, a destination shown as "Used in …" chips).
     static func bucket(
         lastMeaningfulUseAt: Date?,
         hasAnyUsage: Bool,
@@ -66,7 +69,7 @@ struct ScoredAsset: Identifiable, Hashable, Sendable {
     let fileSize: Int64       // bytes, 0 if unknown
     let creationDate: Date?
     let lastUsedAt: Date?             // any view/share/export event; nil = "never tracked"
-    let lastMeaningfulUseAt: Date?    // share/export only; drives bucket + recency protection
+    let lastMeaningfulUseAt: Date?    // app shares only; drives bucket + recency protection
     let isProtected: Bool
     let protectionReason: ProtectionReason?  // nil unless isProtected
     let isVideo: Bool
@@ -162,7 +165,7 @@ enum ScoringEngine {
         let isInKeepAlbum: Bool
         let isInAnyUserAlbum: Bool
         let lastUsedAt: Date?             // any view/share/export event (display)
-        let lastMeaningfulUseAt: Date?    // share/export only (bucket + protection)
+        let lastMeaningfulUseAt: Date?    // app shares only (bucket + protection)
     }
 
     /// Computes the full `ScoredAsset` for one asset.
@@ -210,8 +213,8 @@ enum ScoringEngine {
     }
 
     /// Returns the applicable protection reason, or nil when the asset is unprotected.
-    /// The "recently used" rule keys on MEANINGFUL use (share/export) — a plain
-    /// view never earns auto-protection on its own.
+    /// The "recently shared" rule keys on APP SHARES — a plain view or a saved
+    /// copy never earns auto-protection on its own.
     static func protectionReason(for inputs: Inputs, settings: Settings, now: Date = .now) -> ProtectionReason? {
         if inputs.isManuallyProtected {
             return .manual

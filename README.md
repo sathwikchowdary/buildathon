@@ -69,22 +69,22 @@ One honest platform limitation: an iOS share extension **cannot forward the cont
 
 ## How buckets and scoring work
 
-**Buckets come from usage recency** over a 3-month window (`AppConfig.recentUsageWindowMonths`) — and usage has two tiers. A plain **view** (opening a photo — say, to check a shot right after taking it) only proves you *looked*; a **share or export** proves you actually *used* it. Only meaningful use (share/export) can promote a photo to In Use or trigger auto-protection — a view alone can only move a photo out of Never Used.
+**Buckets come from usage recency** over a 3-month window (`AppConfig.recentUsageWindowMonths`) — and usage has two tiers. A plain **view** (opening a photo — say, to check a shot right after taking it) or an **export** (saving a copy) only proves you *looked*. A **share** — the photo actually going to another app like WhatsApp, Instagram, or Mail — proves you *used* it. Only app shares can promote a photo to In Use or trigger auto-protection, which means every usage-promoted In Use photo carries a share trail — and, for in-app shares, the app it went to.
 
 | Bucket | Rule |
 |---|---|
 | **Never Used** | Never viewed, shared, or exported at all, and the photo is older than 3 months |
-| **Probably Unused** | Viewed at some point but never actually shared or exported, *or* last shared/exported more than 3 months ago |
-| **In Use / Protected** | Shared or exported within the last 3 months, protected, or newer than 3 months (grace period — too new to judge) |
+| **Probably Unused** | Viewed or exported at some point but never actually shared to an app, *or* last shared more than 3 months ago |
+| **In Use / Protected** | Shared to an app within the last 3 months, protected, or newer than 3 months (grace period — too new to judge) |
 
-This is what makes a burst of near-duplicate shots useful: if you take ten photos of the same subject and only share one, all ten get a `view` event when you check them, but only the shared one ever reaches In Use — the other nine settle into Probably Unused (or Never Used) where cleanup can find them.
+This is what makes a burst of near-duplicate shots useful: if you take ten photos of the same subject and only share one to WhatsApp, all ten get a `view` event when you check them, but only the shared one ever reaches In Use — with a "Used in WhatsApp" chip proving why — while the other nine settle into Probably Unused (or Never Used) where cleanup can find them.
 
 **Protection short-circuits everything** (score = 0, shown with a shield):
 
 - Manually protected (long-press → *Protect Forever*, or a right-swipe in Review mode)
 - Marked **Favorite** (toggleable in Settings)
 - In an album named **"Keep"** or **"Protected"** (toggleable)
-- Shared or exported (not just viewed) in the **last 3 months** (toggleable, "Protect Recently Shared")
+- Shared to another app (not just viewed or saved) in the **last 3 months** (toggleable, "Protect Recently Shared")
 
 Each unprotected asset also carries an **UnusedScore (0–100)** — a severity signal shown on its badge and used for ranking:
 

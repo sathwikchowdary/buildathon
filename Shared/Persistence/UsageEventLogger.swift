@@ -36,19 +36,20 @@ struct UsageEventLogger {
         return Self.latestTimestamp(from: events)
     }
 
-    /// Most recent MEANINGFUL use per identifier — a share or export, excluding
-    /// plain views. This is what drives the cleanup-bucket recency window and the
-    /// "recently used" auto-protection rule: opening a photo to glance at it
-    /// shouldn't be enough to call it "in use", only actually sharing or exporting
-    /// it should.
+    /// Most recent APP SHARE per identifier — a share event only, excluding plain
+    /// views AND exports. This is what drives the cleanup-bucket recency window and
+    /// the "recently shared" auto-protection rule: a photo counts as "in use" only
+    /// when it actually went to another app (WhatsApp, Instagram, Mail, …) — via
+    /// the in-app share sheet (destination recorded) or the share extension
+    /// (destination unknown, but it was picked in some app's share flow). Glancing
+    /// at a photo or saving a copy is not enough.
     func lastMeaningfulUseByAsset() throws -> [String: Date] {
         let prefix = AppConfig.unmatchedEventPrefix
         let shareRaw = UsageEventType.share.rawValue
-        let exportRaw = UsageEventType.export.rawValue
         let descriptor = FetchDescriptor<UsageEvent>(
             predicate: #Predicate {
                 !$0.assetLocalIdentifier.starts(with: prefix) &&
-                ($0.eventTypeRaw == shareRaw || $0.eventTypeRaw == exportRaw)
+                $0.eventTypeRaw == shareRaw
             }
         )
         let events = try context.fetch(descriptor)
